@@ -7,13 +7,26 @@ The file is the JSON body of GET /api/v1/sessions/{id}/events — an object with
 a "data" list of {turn_id, event} items (newest-first). Extracts user turns
 (from turn.created events) and assistant replies (from turn.done events) with
 exact created_at timestamps. Skips tool/sub-agent events.
+
+Timestamps render as full date + time in the local timezone (default
+America/Boise, override with the TF_TZ env var) so multi-day sessions read
+correctly.
 """
-import json, sys
-from datetime import datetime
+import json, sys, os
+from datetime import datetime, timezone
+
+try:
+    from zoneinfo import ZoneInfo
+    _TZ = ZoneInfo(os.environ.get('TF_TZ', 'America/Boise'))
+except Exception:
+    _TZ = None
 
 def fmt(iso):
     dt = datetime.fromisoformat(iso.replace('Z', '+00:00'))
-    return dt.strftime('%I:%M:%S %p').lstrip('0') + ' UTC'
+    if _TZ is not None:
+        dt = dt.astimezone(_TZ)
+    tz = dt.strftime('%Z')
+    return dt.strftime('%Y-%m-%d %I:%M:%S %p').lstrip('0') + ' ' + tz
 
 def main(path):
     d = json.load(open(path))
@@ -47,7 +60,8 @@ def main(path):
 
     print('# Chat Transcript — [Session topic, short]\n')
     print('- **Date:**', turns[0]['user_time'][:10] if turns else '?')
-    print('- **Source:** TrueForge session event log — exact timestamps (UTC)\n')
+    tzname = _TZ.key if _TZ else 'UTC'
+    print(f'- **Source:** TrueForge session event log — exact timestamps ({tzname})\n')
     for tn in turns:
         att = f" *(attachments: {', '.join(tn['files'])})*" if tn['files'] else ''
         print('---\n')
