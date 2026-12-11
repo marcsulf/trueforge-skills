@@ -61,8 +61,11 @@ available source, in this order:
    (via `get_current_datetime`), distribute intermediate turns proportionally,
    mark them `~`. Never present estimates with false precision.
 
-Format timestamps as `HH:MM:SS AM/PM` when the source is the TrueForge UI
-(local time); keep timezone explicit for other sources.
+Format timestamps as **full date + time in the user's local timezone**
+(`YYYY-MM-DD HH:MM:SS AM/PM MST`, e.g. `2026-12-11 12:22:08 PM MST`) so
+multi-day sessions read correctly. The parser defaults to America/Boise
+(override via `TF_TZ` env var). Always keep the timezone abbreviation
+explicit; never render timestamps as bare UTC or time-only.
 
 ## Output format
 
@@ -76,11 +79,11 @@ ALWAYS use this exact template:
 
 ---
 
-## [User] — YYYY-MM-DD HH:MM
+## [User] — YYYY-MM-DD HH:MM:SS AM/PM TZ
 
 [user's message, verbatim]
 
-## [Assistant] — YYYY-MM-DD HH:MM
+## [Assistant] — YYYY-MM-DD HH:MM:SS AM/PM TZ
 
 [assistant's visible reply]
 
@@ -93,9 +96,11 @@ Repeat the turn block for every exchange, separated by `---`.
 
 - `fetch_events.py` — run by the USER on their machine to download the
   session event log (`events.json`). The agent sandbox cannot reach the
-  TrueForge server, so the user must run this themselves.
+  TrueForge server, so the user must run this themselves. Use `--slim` for
+  large sessions (strips base64 attachment blobs; identical transcript output).
 - `scripts/parse_trueforge_events.py` — parses a TrueForge `/events` export
-  into a full Markdown transcript with exact timestamps. Preferred path.
+  into a full Markdown transcript with exact local-timezone timestamps.
+  Preferred path.
 - `scripts/parse_transcript.py` — generic fallback for other JSON message
   exports (flexible field names, ISO or epoch-ms times).
 
