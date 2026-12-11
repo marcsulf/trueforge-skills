@@ -33,11 +33,20 @@ def main():
     if os.environ.get('TF_TOKEN'):
         req.add_header('Authorization', f'Bearer {os.environ["TF_TOKEN"]}')
 
-    try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            data = json.loads(r.read())
-    except Exception as e:
-        sys.exit(f'FAILED to fetch {url}\n  {e}\n  Tip: check the base URL (TF_BASE_URL) and that you are on the right network.')
+    last_err = None
+    for attempt in range(1, 4):
+        try:
+            print(f'Fetching {url} (attempt {attempt}/3, timeout 120s)...')
+            with urllib.request.urlopen(req, timeout=120) as r:
+                data = json.loads(r.read())
+            break
+        except Exception as e:
+            last_err = e
+            if attempt < 3:
+                print(f'  attempt {attempt} failed: {e} — retrying in 3s...')
+                import time; time.sleep(3)
+    else:
+        sys.exit(f'FAILED to fetch {url} after 3 attempts\n  {last_err}\n  Tips: check the base URL (TF_BASE_URL), that you are on the right network, and that the server is responsive (open the session in your browser).')
 
     n = len(data.get('data', []))
     with open(out, 'w') as f:
