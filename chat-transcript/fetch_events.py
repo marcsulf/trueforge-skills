@@ -20,8 +20,14 @@ import json, os, re, sys, urllib.request
 def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
-    arg = sys.argv[1]
-    out = sys.argv[2] if len(sys.argv) > 2 else 'events.json'
+    # Strip flags before positional parsing so they can't be mistaken for
+    # the output filename (e.g. `fetch_events.py <id> --slim`).
+    argv = [a for a in sys.argv[1:] if not a.startswith('--')]
+    slim = '--slim' in sys.argv
+    if len(argv) < 1:
+        sys.exit(__doc__)
+    arg = argv[0]
+    out = argv[1] if len(argv) > 1 else 'events.json'
 
     # Accept a full session URL or a bare session id
     m = re.search(r'/sessions/([a-z0-9]+)', arg)
@@ -51,12 +57,8 @@ def main():
     else:
         sys.exit(f'FAILED to fetch {url} after 3 attempts\n  {last_err}\n  Tips: check the base URL (TF_BASE_URL), that you are on the right network, and that the server is responsive (open the session in your browser).')
 
-    # Optional slimming: --slim drops base64 attachment blobs and event types
+    # Slimming: --slim drops base64 attachment blobs and event types
     # the transcript parser does not need (keeps turn.created + turn.done).
-    slim = '--slim' in sys.argv
-    argv = [a for a in sys.argv[1:] if a != '--slim']
-    if len(argv) >= 2:
-        out = argv[1]
     if slim:
         kept = []
         for item in data.get('data', []):
