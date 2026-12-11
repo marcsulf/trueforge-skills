@@ -2,7 +2,10 @@
 """Fetch a TrueForge chat session's event log (with exact timestamps).
 
 Usage:
-  python3 fetch_events.py <session-url-or-id> [output-file]
+  python3 fetch_events.py <session-url-or-id> [output-file] [--slim]
+
+  --slim  strips base64 attachment blobs and unneeded event types
+          (dramatically smaller file; identical transcript output)
 
 Examples:
   python3 fetch_events.py http://einstein.whitmore4792:8790/sessions/01m9k8...
@@ -47,6 +50,37 @@ def main():
                 import time; time.sleep(3)
     else:
         sys.exit(f'FAILED to fetch {url} after 3 attempts\n  {last_err}\n  Tips: check the base URL (TF_BASE_URL), that you are on the right network, and that the server is responsive (open the session in your browser).')
+
+    # Optional slimming: --slim drops base64 attachment blobs and event types
+    # the transcript parser does not need (keeps turn.created + turn.done).
+    slim = '--slim' in sys.argv
+    argv = [a for a in sys.argv[1:] if a != '--slim']
+    if len(argv) >= 2:
+        out = argv[1]
+    if slim:
+        kept = []
+        for item in data.get('data', []):
+            ev = item.get('event', {})
+            if ev.get('type') == 'turn.created':
+                new_input = []
+                for block in ev.get('input', []):
+                    if isinstance(block, dict) and block.get('type') == 'user.message':
+                        nc = []
+                        for c in block.get('content', []):
+                            if isinstance(c, dict) and c.get('type') == 'file':
+                                nc.append({'type': 'file', 'name': c.get('name', 'attachment')})
+                            elif isinstance(c, dict) and c.get('type') == 'text':
+                                nc.append(c)
+                            elif isinstance(c, str):
+                                nc.append(c)
+                        new_input.append({'type': 'user.message', 'content': nc})
+                    elif isinstance(block, str):
+                        new_input.append(block)
+                ev = dict(ev); ev['input'] = new_input
+                kept.append({'turn_id': item.get('turn_id'), 'event': ev})
+            elif ev.get('type') == 'turn.done':
+                kept.append({'turn_id': item.get('turn_id'), 'event': ev})
+        data = {'data': kept, 'pagination': data.get('pagination', {})}
 
     n = len(data.get('data', []))
     with open(out, 'w') as f:
